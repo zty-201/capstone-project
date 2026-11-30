@@ -49,7 +49,7 @@ Open the project in the Unity Editor (Unity 6). There are no CLI build or test c
 | `Reflection` | Delegates left-click to `ReflectionPopupUI.OnDismiss()` |
 | `MissionDirectory` | The expanded Mission Directory overlay (see Mission Directory HUD below). ESC, or tapping the backdrop (`MissionDirectoryUI.Close()`), returns to Exploration; `Exit()` calls `MissionDirectoryUI.HideExpanded()` (was `MissionBoard`; renamed in place so the enum's int value is unchanged) |
 | `TownNotice` | Empty stub — the town notice panel (upgrades, rushed-fix breakdowns) is dismissed via a UI Button wired directly to `TownNoticeUI.OnDismiss()` in the Inspector, not through `Tick()` (was `DayComplete`; renamed in place so the enum's int value is unchanged) |
-| `InfoBoard` | ESC returns to Exploration (same shape as `MissionBoard`); tapping outside the window also closes it (a full-screen backdrop Button wired to `InfoBoardUI.Close()`) |
+| `InfoBoard` | ESC returns to Exploration (same shape as `MissionDirectory`); tapping outside the window also closes it (a full-screen backdrop Button wired to `InfoBoardUI.Close()`) |
 
 **Every ESC exit needs a touch-reachable twin.** The game targets Android, and the Input System does not reliably deliver the Android back button to `Keyboard.current.escapeKey` (known Unity issue), so ESC alone can strand a touch player. The existing twins: Settings' Close button (`SettingsMenuUI.OnCloseButtonPressed`), and tap-outside backdrops on the Mission Directory (`MissionDirectoryUI.Close`) and Info Board (`InfoBoardUI.Close`). `Planning` deliberately has none — once the 5 Whys starts it runs to completion (finishing always closes the panel), and ESC-to-cancel is a desktop-only extra. Tap-outside isn't usable in states where a tap anywhere already means "advance" (`Planning`, `Dialogue`, `Reflection`).
 
@@ -81,8 +81,8 @@ a distinct visible phase; the indicator just hides (`None`) on return to Explora
 for "go apply what you learned" without a dedicated screen to anchor a 4th label to. Four
 single-line raise points, chosen as the exact mission-scoped moment each phase begins:
 `PlanningUI.Show(mission)` → `Plan`; `MinigameActivator.HandleSolutionSelected` (right after
-activating `container` — the universal entry point for all four trivial/optimal paths across both
-missions) → `Do`; `ReflectionPopupUI.HandleMissionCompleted` → `Check`;
+activating `container` — the universal entry point for every mission's Do phase, classic or
+advanced) → `Do`; `ReflectionPopupUI.HandleMissionCompleted` → `Check`;
 `ReflectionPopupUI.OnDismiss()` → `None`.
 
 ### Mission Directory HUD
@@ -529,10 +529,7 @@ Editor-authored grid:
 - **Sorting / click-blocking against `PlayerCanvas`.** `PlayerCanvas` is Screen Space - Camera on
   the `UI` sorting layer at order 0, so it sorts *with* the container's world sprites: anything
   in the container must sit above order 0 to cover the HUD (the `BackGround` parchment tied at 0
-  and drew under it). That background is sized by `FitSpriteToCamera` (the world-space stand-in
-  for a stretch-anchored Canvas `Image`), which resizes through `SpriteRenderer.size` rather than
-  `localScale` so a 9-sliced border stays at native size — the `SpriteRenderer` must be Draw Mode
-  **Sliced** (it logs an error and does nothing otherwise) and the sprite's Mesh Type **Full Rect**. Order within the container: background → grid → planks (15) → nodes (16,
+  and drew under it; see Background above for how it's sized). Order within the container: background → grid → planks (15) → nodes (16,
   so they stay grabbable on top of beams) → cart (20). The HUD is still there underneath,
   though, and still raycastable — since the press guard above treats any raycast target as UI,
   every non-interactive `PlayerCanvas` graphic (mission directory lines, PDCA text, inventory
@@ -626,24 +623,14 @@ exclusion would hide them even while `bridgeViewCamera` is supposed to be showin
 swap. `MinimapCamera` needs no such toggle — it's a real `Camera` with its own Culling Mask, and
 never needs to show the playground in any state, so its exclusion stays a permanent Editor setting.
 
-**Far bank & reward.** `BridgeManager` (outside the container, same role as `RiverManager`)
-swaps the broken bridge for the lashed (trivial) or braced (optimal) visual on completion and
-flips `unlockedCells` walkable on either outcome. The unlock is deliberately one-way — not undone
-on a breakdown — so a player already across can't be stranded. `SeedChest` (`IInteractable`) on
-the far bank needs no gating of its own for that reason: it's a one-time open that adds a Seed
-Pouch (gate-on-`TryAddItem`, same as `BrickPickup` — a full inventory leaves it closed), swaps
-`closedVisual`/`openedVisual`, hides its `InteractionIndicator`, and shows `noteLines` as
-mission-less dialogue (the same `StartDialogue(lines, null)` path `ContextInteractable` uses). The
-pouch foreshadows the post-missions farming sandbox (`Docs/TODO.md`).
-
 ### Singletons
 `GameManager`, `DialogueManager`, `PlanningUI`, `MissionDirectoryUI`, `ReflectionPopupUI`, `TownNoticeUI`, `InventorySystem`, `TrustSystem`, `InfoBoardUI`, `MissionReviewSystem`, `TownUpgradeSystem`, `TrashSpawner`, `BridgeBuilderSystem`, `FarmRoutineSystem`, `KanbanBuilderSystem` all follow the same pattern: static `Instance`, destroyed if a duplicate exists in `Awake`.
 
 ### IInteractable
-`NPCController`, `MissionBoardInteractable`, `RiverInteractable`, `WastePiece`, `MachinePart`, `AssemblyPoint`, `PlacementPoint`, `TrashPiece`, `TrashCollectionSite`, `TownHallInteractable`, `ContextInteractable`, `BrickPickup`, `WellPatchSite`, `InfoBoardInteractable`, `BridgeInteractable`, `RoutineBoardInteractable`, `SeedChest`, and `MarketStall` all implement `IInteractable`. (`MarketStall`'s own `Interact()` currently goes unused in Mission 4's Do phase — see Mission 4 below — but the component is kept IInteractable-ready for the planned post-5-missions farming/market sandbox, see `Docs/TODO.md`.) `InputManager` detects them via `Physics2D.OverlapPoint` and calls `Interact()` when the player is within 1 grid cell (or routes the player adjacent first). `ContextInteractable` is the odd one out: it's narrative-only (dialogue with no associated `MissionData`), so `DialogueManager` returns straight to `Exploration` afterward instead of opening `PlanningUI` — it never starts or resolves a mission.
+`NPCController`, `RiverInteractable`, `WastePiece`, `MachinePart`, `AssemblyPoint`, `PlacementPoint`, `TrashPiece`, `TrashCollectionSite`, `TownHallInteractable`, `ContextInteractable`, `BrickPickup`, `WellPatchSite`, `InfoBoardInteractable`, `BridgeInteractable`, `RoutineBoardInteractable`, `SeedChest`, and `MarketStall` all implement `IInteractable`. (`MarketStall`'s own `Interact()` currently goes unused in Mission 4's Do phase — see Mission 4 below — but the component is kept IInteractable-ready for the planned post-5-missions farming/market sandbox, see `Docs/TODO.md`.) `InputManager` detects them via `Physics2D.OverlapPoint` and calls `Interact()` when the player is within 1 grid cell (or routes the player adjacent first). `ContextInteractable` is the odd one out: it's narrative-only (dialogue with no associated `MissionData`), so `DialogueManager` returns straight to `Exploration` afterward instead of opening `PlanningUI` — it never starts or resolves a mission.
 
 ### Info Board
-A walk-up-and-interact help/tutorial panel, architecturally a clone of the Mission Board: `InfoBoardInteractable` (`IInteractable`) shows `InfoBoardUI` and changes state to `InfoBoard`; `InfoBoardState` handles ESC, same shape as `MissionBoardState`; on touch, a full-screen backdrop Button behind the window (first child under the `CanvasGroup`) calls `InfoBoardUI.Close()` — the window's own background must keep Raycast Target on, or taps inside it fall through to the backdrop. `InfoBoardUI` isn't dialogue-typed — it's a static paged reference (`InfoPage[] pages`, each a `title`/`body`), navigated with Next/Previous buttons wired directly to `ShowNextPage()`/`ShowPreviousPage()` in the Inspector, covering movement, the 5 Whys mechanic, the PDCA cycle, gold coins & trust, trash & inventory, town hall, and a catalog of interactable types. The default page content is a C# field initializer on `InfoBoardUI.pages`, not scene-authored data.
+A walk-up-and-interact help/tutorial panel: `InfoBoardInteractable` (`IInteractable`) shows `InfoBoardUI` and changes state to `InfoBoard`; `InfoBoardState` handles ESC, same shape as `MissionDirectoryState`; on touch, a full-screen backdrop Button behind the window (first child under the `CanvasGroup`) calls `InfoBoardUI.Close()` — the window's own background must keep Raycast Target on, or taps inside it fall through to the backdrop. `InfoBoardUI` isn't dialogue-typed — it's a static paged reference (`InfoPage[] pages`, each a `title`/`body`), navigated with Next/Previous buttons wired directly to `ShowNextPage()`/`ShowPreviousPage()` in the Inspector, covering movement, the 5 Whys mechanic, the PDCA cycle, gold coins & trust, trash & inventory, town hall, and a catalog of interactable types. The default page content is a C# field initializer on `InfoBoardUI.pages`, not scene-authored data.
 
 ### Minimap
 `MinimapCamera` (on a dedicated second `Camera` in the scene) follows the `Player`-tagged object every `LateUpdate`, using the same tag-lookup pattern as `InteractionIndicator`. That camera renders to a RenderTexture displayed by a `RawImage` anchored top-right on the main Canvas — it's a live zoomed-out view of the same scene, not a separate icon-based map.
